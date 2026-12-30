@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitFlow — Shared Expenses &amp; Balances</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050811;
+      --surface: rgba(15, 23, 42, 0.62);
+      --surface-strong: rgba(17, 24, 39, 0.92);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-hover: rgba(16, 185, 129, 0.5);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --teal: #14b8a6;
+      --violet: #8b5cf6;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --radius: 20px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+    }
+
+    /* Animated Aurora + Constellation + Grid Background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(16, 185, 129, 0.22), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(139, 92, 246, 0.24), transparent 45%),
+        radial-gradient(circle at 50% 92%, rgba(6, 182, 212, 0.16), transparent 52%),
+        linear-gradient(180deg, #050811 0%, #0a1020 55%, #070b14 100%);
+    }
+
+    .aurora-grid {
+      position: absolute;
+      inset: -60px;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse at 50% 35%, rgba(0, 0, 0, 0.9) 10%, transparent 78%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 35%, rgba(0, 0, 0, 0.9) 10%, transparent 78%);
+      animation: gridDrift 28s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes gridDrift {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(56px, 56px, 0); }
+    }
+
+    .aurora-ribbon {
+      position: absolute;
+      width: 145%;
+      height: 380px;
+      left: -22%;
+      top: 14%;
+      background: conic-gradient(
+        from 90deg at 50% 50%,
+        rgba(16, 185, 129, 0.2),
+        rgba(139, 92, 246, 0.22),
+        rgba(6, 182, 212, 0.2),
+        rgba(16, 185, 129, 0.2)
+      );
+      filter: blur(80px);
+      opacity: 0.58;
+      border-radius: 50%;
+      animation: ribbonSpin 22s ease-in-out infinite alternate;
+      pointer-events: none;
+      will-change: transform;
+    }
+    @keyframes ribbonSpin {
+      0% { transform: rotate(-6deg) scale(1) translateY(0); }
+      50% { transform: rotate(4deg) scale(1.08) translateY(-28px); }
+      100% { transform: rotate(10deg) scale(0.98) translateY(20px); }
+    }
+
+    #bg-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(85px);
+      opacity: 0.5;
+      animation: floatOrb 16s ease-in-out infinite alternate;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .orb-1 { width: 440px; height: 440px; background: #10b981; top: -120px; left: -100px; }
+    .orb-2 { width: 400px; height: 400px; background: #8b5cf6; top: 18%; right: -120px; animation-delay: -6s; }
+    .orb-3 { width: 360px; height: 360px; background: #06b6d4; bottom: -100px; left: 32%; animation-delay: -12s; }
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(35px, -25px) scale(1.1); }
+      100% { transform: translate(60px, 35px) scale(1.16); }
+    }
+
+    #scroll-progress {
+      position: fixed;
+      top: 0; left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--emerald), var(--cyan), var(--violet));
+      z-index: 100;
+      transition: width 0.08s linear;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      background: rgba(5, 8, 17, 0.65);
+      border-bottom: 1px solid var(--border);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+    header.scrolled {
+      background: rgba(5, 8, 17, 0.92);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .nav-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 1.28rem;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+    }
+    .brand-badge {
+      width: 38px; height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--emerald), var(--violet));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 6px 22px rgba(16, 185, 129, 0.4);
+      animation: badgePulse 4s ease-in-out infinite;
+    }
+    @keyframes badgePulse {
+      0%, 100% { box-shadow: 0 6px 22px rgba(16, 185, 129, 0.35); }
+      50% { box-shadow: 0 8px 28px rgba(139, 92, 246, 0.5); }
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 28px 20px 90px;
+    }
+
+    /* Spotlight & 3D-feel Glass Cards */
+    .card {
+      position: relative;
+      overflow: hidden;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.35s ease;
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(16, 185, 129, 0.12), transparent 60%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    }
+    .card:hover::before { opacity: 1; }
+    .card:hover { border-color: rgba(255, 255, 255, 0.18); }
+
+    .card-clickable { cursor: pointer; }
+    .card-clickable:hover {
+      transform: translateY(-5px) scale(1.01);
+      border-color: var(--border-hover);
+      box-shadow: 0 22px 44px rgba(16, 185, 129, 0.14);
+    }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px) scale(0.985);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal.visible { opacity: 1; transform: translateY(0) scale(1); }
+
+    /* KPI Hero Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .kpi-card {
+      padding: 18px 20px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.78), rgba(15, 23, 42, 0.52));
+      backdrop-filter: blur(14px);
+    }
+    .kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.65rem; font-weight: 800; margin-top: 4px; }
+
+    /* Member Avatar */
+    .avatar {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      display: inline-grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: #fff;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.14); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--emerald), var(--teal));
+      color: #03150e;
+      font-weight: 700;
+      border-color: transparent;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-violet {
+      background: linear-gradient(135deg, var(--violet), #6366f1);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 8px 24px rgba(139, 92, 246, 0.28);
+    }
+    .btn-sm { padding: 7px 13px; font-size: 0.83rem; border-radius: 10px; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.78);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.94rem;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    input:focus, select:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+    label {
+      display: block;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 18px; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+    }
+    .pill-pos { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+    .pill-neg { background: rgba(244, 63, 94, 0.18); color: #fb7185; }
+    .pill-violet { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
+
+    .auth-wrap { max-width: 440px; margin: 48px auto; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(15, 23, 42, 0.8);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      padding: 9px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--emerald), var(--teal));
+      color: #03150e;
+    }
+
+    .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-btn {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .filter-btn.active {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+
+    .balance-bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .balance-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+    .donut-legend { flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 8px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .tx-item {
+      padding: 13px 15px;
+      border-radius: 15px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.55);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .tx-item:hover { transform: translateX(4px); border-color: rgba(255, 255, 255, 0.16); }
+    .tx-icon {
+      width: 40px; height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      background: rgba(255, 255, 255, 0.06);
+      flex-shrink: 0;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.78);
+      backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 90;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 510px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface-strong);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 22px;
+      padding: 24px;
+      animation: modalPop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.95) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: #111827;
+      border: 1px solid var(--border);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      z-index: 120;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+    .toast.show { display: block; animation: modalPop 0.2s ease; }
+
+    .check-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.6);
+      cursor: pointer;
+    }
+    .check-chip input { width: auto; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    h1, h2, h3 { font-family: 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.02em; }
+  </style>
+</head>
+<body>
+  <div id="scroll-progress"></div>
+  <div class="ambient-bg">
+    <div class="aurora-grid"></div>
+    <div class="aurora-ribbon" id="aurora-ribbon"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <canvas id="bg-canvas"></canvas>
+  </div>
+
+  <header id="navbar">
+    <div class="nav-inner">
+      <div class="brand" onclick="if (currentUser) backToGroups();">
+        <div class="brand-badge">S</div>
+        <span>SplitFlow</span>
+      </div>
+      <div class="row" style="gap: 10px;">
+        <button id="install-btn" class="btn btn-sm btn-primary hidden" onclick="installApp()">
+          Install App
+        </button>
+        <div id="nav-user" class="row hidden">
+          <span id="nav-user-name" class="pill pill-violet"></span>
+          <button class="btn btn-sm" onclick="logout()">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Auth View -->
+    <section id="auth-view" class="auth-wrap">
+      <div class="card reveal visible">
+        <span class="pill pill-pos" style="margin-bottom: 12px;">Smart Shared Expenses</span>
+        <h1 style="font-size: 1.8rem; margin-bottom: 6px;">Split costs effortlessly</h1>
+        <p class="muted" style="margin-bottom: 20px;">Track meals, trips, rent, and settle up with zero confusion.</p>
+        <div class="tabs">
+          <button id="tab-login" class="tab-btn active" onclick="switchAuthTab('login')">Log In</button>
+          <button id="tab-signup" class="tab-btn" onclick="switchAuthTab('signup')">Sign Up</button>
+        </div>
+        <form id="auth-form" class="stack" onsubmit="submitAuth(event)">
+          <div id="signup-name-wrap" class="hidden">
+            <label for="auth-name">Full Name</label>
+            <input id="auth-name" type="text" placeholder="Alex Rivera" />
+          </div>
+          <div>
+            <label for="auth-email">Email</label>
+            <input id="auth-email" type="email" placeholder="alex@example.com" required />
+          </div>
+          <div>
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" placeholder="At least 6 characters" required minlength="6" />
+          </div>
+          <button id="auth-submit-btn" type="submit" class="btn btn-primary" style="width:100%; margin-top:6px;">
+            Log In
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Groups Dashboard -->
+    <section id="groups-view" class="hidden stack">
+      <div class="row reveal visible">
+        <div>
+          <h1 style="font-size: 2rem;">Your Groups</h1>
+          <p class="muted">Create a group for roommates, trips, or dinners.</p>
+        </div>
+        <button class="btn btn-primary" onclick="openModal('modal-group')">+ New Group</button>
+      </div>
+      <div id="groups-grid" class="grid-3"></div>
+    </section>
+
+    <!-- Group Detail View -->
+    <section id="detail-view" class="hidden stack">
+      <div class="row reveal visible">
+        <div class="row" style="gap: 12px;">
+          <button class="btn btn-sm" onclick="backToGroups()">← Groups</button>
+          <div>
+            <h1 id="detail-title" style="font-size: 1.85rem;"></h1>
+            <p id="detail-desc" class="muted"></p>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm" onclick="copyGroupSummary()">📋 Copy Summary</button>
+          <button class="btn btn-sm" onclick="openModal('modal-member')">+ Member</button>
+          <button class="btn btn-sm btn-violet" onclick="openSettlementModal()">Settle Up</button>
+          <button class="btn btn-sm btn-primary" onclick="openExpenseModal()">+ Add Expense</button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Strip -->
+      <div id="kpi-strip" class="kpi-grid reveal"></div>
+
+      <div class="grid-2">
+        <!-- Net Balances -->
+        <div class="card reveal">
+          <div class="row" style="margin-bottom: 14px;">
+            <h3>Net Balances</h3>
+            <span class="pill">Who is ahead / behind</span>
+          </div>
+          <div id="balances-list" class="stack"></div>
+        </div>
+
+        <!-- Spending Share Donut Chart -->
+        <div class="card reveal">
+          <div class="row" style="margin-bottom: 14px;">
+            <h3>Paid Share</h3>
+            <span class="pill pill-violet">Who paid what</span>
+          </div>
+          <div id="donut-box" class="donut-wrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Simplified Debts -->
+        <div class="card reveal">
+          <div class="row" style="margin-bottom: 14px;">
+            <h3>Simplified Settlements</h3>
+            <span class="pill pill-pos">Minimum transfers</span>
+          </div>
+          <div id="simplified-list" class="stack"></div>
+        </div>
+
+        <!-- Members -->
+        <div class="card reveal">
+          <div class="row" style="margin-bottom: 12px;">
+            <h3>Members</h3>
+            <span id="members-count" class="pill"></span>
+          </div>
+          <div id="members-list" class="row" style="justify-content: flex-start; gap: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- Transaction History with Search & Filter -->
+      <div class="card reveal">
+        <div class="row" style="margin-bottom: 14px;">
+          <h3>Transaction History</h3>
+          <div class="row" style="gap: 10px;">
+            <input id="tx-search" type="search" placeholder="Search transactions..." style="width: 200px; padding: 6px 12px; font-size: 0.85rem;" oninput="renderHistory()" />
+            <div class="filter-pills">
+              <button class="filter-btn active" onclick="setTxFilter('all', this)">All</button>
+              <button class="filter-btn" onclick="setTxFilter('expense', this)">Expenses</button>
+              <button class="filter-btn" onclick="setTxFilter('settlement', this)">Settlements</button>
+            </div>
+          </div>
+        </div>
+        <div id="history-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Create Group Modal -->
+  <div id="modal-group" class="modal-backdrop">
+    <div class="modal stack">
+      <div class="row">
+        <h3>Create Group</h3>
+        <button class="btn btn-sm" onclick="closeModal('modal-group')">✕</button>
+      </div>
+      <form class="stack" onsubmit="createGroup(event)">
+        <div>
+          <label>Group Name</label>
+          <input id="group-name" required placeholder="Apartment 4B / Goa Trip" />
+        </div>
+        <div>
+          <label>Description</label>
+          <input id="group-desc" placeholder="Shared groceries, utilities & movies" />
+        </div>
+        <button type="submit" class="btn btn-primary">Create Group</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Member Modal -->
+  <div id="modal-member" class="modal-backdrop">
+    <div class="modal stack">
+      <div class="row">
+        <h3>Add Member</h3>
+        <button class="btn btn-sm" onclick="closeModal('modal-member')">✕</button>
+      </div>
+      <form class="stack" onsubmit="addMember(event)">
+        <div>
+          <label>Username</label>
+          <input id="member-name" required placeholder="sam_r" />
+        </div>
+        <div>
+          <label>Email</label>
+          <input id="member-email" type="email" required placeholder="sam@example.com" />
+        </div>
+        <button type="submit" class="btn btn-primary">Add to Group</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Expense Modal -->
+  <div id="modal-expense" class="modal-backdrop">
+    <div class="modal stack">
+      <div class="row">
+        <h3>Record Expense</h3>
+        <button class="btn btn-sm" onclick="closeModal('modal-expense')">✕</button>
+      </div>
+      <form class="stack" onsubmit="createExpense(event)">
+        <div>
+          <label>Description</label>
+          <input id="exp-title" required placeholder="Dinner &amp; Movie Tickets" />
+        </div>
+        <div class="grid-2" style="grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div>
+            <label>Amount ($)</label>
+            <input id="exp-amount" type="number" step="0.01" min="0.01" required placeholder="60.00" oninput="refreshSplitHints()" />
+          </div>
+          <div>
+            <label>Paid By</label>
+            <select id="exp-paid-by" required></select>
+          </div>
+        </div>
+        <div>
+          <label>Split Type</label>
+          <div class="tabs" style="margin-bottom: 8px;">
+            <button type="button" id="split-tab-equal" class="tab-btn active" onclick="setSplitType('equal')">Equal Split</button>
+            <button type="button" id="split-tab-custom" class="tab-btn" onclick="setSplitType('custom')">Custom Amounts</button>
+          </div>
+        </div>
+        <div id="equal-split-box" class="stack"></div>
+        <div id="equal-split-hint" class="pill pill-pos" style="align-self: flex-start;"></div>
+        <div id="custom-split-box" class="stack hidden"></div>
+        <div id="custom-split-hint" class="muted hidden"></div>
+        <button type="submit" class="btn btn-primary">Save Expense</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Settlement Modal -->
+  <div id="modal-settlement" class="modal-backdrop">
+    <div class="modal stack">
+      <div class="row">
+        <h3>Record Settlement</h3>
+        <button class="btn btn-sm" onclick="closeModal('modal-settlement')">✕</button>
+      </div>
+      <form class="stack" onsubmit="createSettlement(event)">
+        <div>
+          <label>From (Payer)</label>
+          <select id="settle-from" required></select>
+        </div>
+        <div>
+          <label>To (Recipient)</label>
+          <select id="settle-to" required></select>
+        </div>
+        <div>
+          <label>Amount ($)</label>
+          <input id="settle-amount" type="number" step="0.01" min="0.01" required />
+        </div>
+        <div>
+          <label>Note (optional)</label>
+          <input id="settle-note" placeholder="Paid via UPI / Cash" />
+        </div>
+        <button type="submit" class="btn btn-violet">Record Payment</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API = '';
+    const PALETTE = ['#10b981', '#8b5cf6', '#06b6d4', '#f59e0b', '#ec4899', '#3b82f6'];
+    let token = localStorage.getItem('splitflow_token') || '';
+    let currentUser = null;
+    let authMode = 'login';
+    let currentGroup = null;
+    let splitType = 'equal';
+    let txFilter = 'all';
+
+    // Card Spotlight Effect
+    document.addEventListener('mousemove', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    });
+
+    // Scroll Progress + Parallax
+    window.addEventListener('scroll', () => {
+      const doc = document.documentElement;
+      const pct = (window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight)) * 100;
+      document.getElementById('scroll-progress').style.width = `${pct}%`;
+      document.getElementById('navbar').classList.toggle('scrolled', window.scrollY > 12);
+      const ribbon = document.getElementById('aurora-ribbon');
+      if (ribbon) ribbon.style.transform = `translateY(${window.scrollY * -0.06}px)`;
+    }, { passive: true });
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08 });
+
+    function observeReveals() {
+      document.querySelectorAll('.reveal').forEach((el, idx) => {
+        el.style.transitionDelay = `${Math.min(idx * 45, 240)}ms`;
+        observer.observe(el);
+      });
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.borderColor = isError ? 'rgba(244,63,94,0.6)' : 'rgba(16,185,129,0.6)';
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`${API}${path}`, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Request failed');
+      return data;
+    }
+
+    function avatarColor(idx) { return PALETTE[idx % PALETTE.length]; }
+
+    function categoryIcon(title) {
+      const t = title.toLowerCase();
+      if (/(dinner|lunch|food|pizza|burger|meal|cafe|coffee|snack)/.test(t)) return '🍽️';
+      if (/(movie|film|cinema|ticket|show|netflix)/.test(t)) return '🎬';
+      if (/(uber|cab|taxi|bus|train|flight|fuel|gas|trip)/.test(t)) return '🚕';
+      if (/(grocery|groceries|market|milk|fruit)/.test(t)) return '🛒';
+      if (/(rent|wifi|electric|water|bill|utility)/.test(t)) return '🏠';
+      if (/(party|drink|game|bowling)/.test(t)) return '🎉';
+      return '💳';
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('tab-signup').classList.toggle('active', mode === 'signup');
+      document.getElementById('signup-name-wrap').classList.toggle('hidden', mode === 'login');
+      document.getElementById('auth-name').required = mode === 'signup';
+      document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Log In' : 'Create Account';
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      try {
+        const email = document.getElementById('auth-email').value.trim();
+        const password = document.getElementById('auth-password').value;
+        const body = authMode === 'signup'
+          ? { name: document.getElementById('auth-name').value.trim(), email, password }
+          : { email, password };
+        const data = await apiFetch(`/api/auth/${authMode}`, { method: 'POST', body: JSON.stringify(body) });
+        token = data.access_token;
+        localStorage.setItem('splitflow_token', token);
+        currentUser = data.user;
+        showToast(`Welcome, ${currentUser.name}!`);
+        enterApp();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    function logout() {
+      token = '';
+      currentUser = null;
+      currentGroup = null;
+      localStorage.removeItem('splitflow_token');
+      document.getElementById('nav-user').classList.add('hidden');
+      document.getElementById('groups-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('auth-view').classList.remove('hidden');
+    }
+
+    async function enterApp() {
+      document.getElementById('auth-view').classList.add('hidden');
+      document.getElementById('nav-user').classList.remove('hidden');
+      document.getElementById('nav-user-name').textContent = currentUser.name;
+      await loadGroups();
+    }
+
+    async function loadGroups() {
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('groups-view').classList.remove('hidden');
+      const groups = await apiFetch('/api/groups');
+      const grid = document.getElementById('groups-grid');
+      if (!groups.length) {
+        grid.innerHTML = `<div class="card reveal visible"><p class="muted">No groups yet. Click <strong>+ New Group</strong> to start splitting expenses!</p></div>`;
+        return;
+      }
+      grid.innerHTML = groups.map(g => `
+        <div class="card card-clickable reveal" onclick="openGroup(${g.id})">
+          <div class="row" style="margin-bottom: 8px;">
+            <h3>${escapeHtml(g.name)}</h3>
+            <span class="pill pill-pos">$${g.total_spent.toFixed(2)}</span>
+          </div>
+          <p class="muted" style="margin-bottom: 14px;">${escapeHtml(g.description || 'Shared expenses')}</p>
+          <div class="row">
+            <span class="pill">${g.member_count} members</span>
+            <span class="pill">${g.expense_count} expenses</span>
+          </div>
+        </div>
+      `).join('');
+      observeReveals();
+    }
+
+    async function openGroup(groupId) {
+      currentGroup = await apiFetch(`/api/groups/${groupId}`);
+      document.getElementById('groups-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.remove('hidden');
+      renderGroupDetail();
+    }
+
+    function backToGroups() {
+      currentGroup = null;
+      loadGroups();
+    }
+
+    function renderGroupDetail() {
+      const g = currentGroup;
+      document.getElementById('detail-title').textContent = g.name;
+      document.getElementById('detail-desc').textContent = g.description || 'Group expense tracker';
+      document.getElementById('members-count').textContent = `${g.members.length} people`;
+
+      const totalSpent = g.expenses.reduce((s, e) => s + e.amount, 0);
+      const myMember = g.members.find(m => m.email && currentUser && m.email.toLowerCase() === currentUser.email.toLowerCase());
+      const myBal = myMember ? (g.balances.find(b => b.member_id === myMember.id)?.net_balance ?? 0) : 0;
+      const myBalColor = myBal > 0.005 ? '#34d399' : (myBal < -0.005 ? '#fb7185' : '#94a3b8');
+      const myBalText = myBal > 0.005 ? `+$${myBal.toFixed(2)}` : (myBal < -0.005 ? `-$${Math.abs(myBal).toFixed(2)}` : '$0.00');
+
+      document.getElementById('kpi-strip').innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Total Group Spend</div>
+          <div class="kpi-value" style="color: #34d399;">$${totalSpent.toFixed(2)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Your Net Position</div>
+          <div class="kpi-value" style="color: ${myBalColor};">${myBalText}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Expenses Recorded</div>
+          <div class="kpi-value">${g.expenses.length}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pending Transfers</div>
+          <div class="kpi-value" style="color: #c4b5fd;">${g.simplified_debts.length}</div>
+        </div>
+      `;
+
+      document.getElementById('members-list').innerHTML = g.members.map((m, idx) => `
+        <span class="pill pill-violet" style="padding: 6px 12px 6px 6px;">
+          <span class="avatar" style="width:24px;height:24px;font-size:0.72rem;background:${avatarColor(idx)};">${escapeHtml(m.name[0]?.toUpperCase() || '?')}</span>
+          ${escapeHtml(m.name)}${m.email ? ` · ${escapeHtml(m.email)}` : ''}
+        </span>
+      `).join('');
+
+      const maxAbs = Math.max(1, ...g.balances.map(b => Math.abs(b.net_balance)));
+      document.getElementById('balances-list').innerHTML = g.balances.map((b, idx) => {
+        const pos = b.net_balance > 0.005;
+        const neg = b.net_balance < -0.005;
+        const cls = pos ? 'pill-pos' : (neg ? 'pill-neg' : '');
+        const label = pos ? `+$${b.net_balance.toFixed(2)}` : (neg ? `-$${Math.abs(b.net_balance).toFixed(2)}` : '$0.00');
+        const width = Math.min(100, (Math.abs(b.net_balance) / maxAbs) * 100);
+        const color = pos ? 'var(--emerald)' : (neg ? 'var(--rose)' : 'var(--muted)');
+        return `
+          <div>
+            <div class="row">
+              <div class="row" style="gap:8px;">
+                <span class="avatar" style="width:26px;height:26px;font-size:0.75rem;background:${avatarColor(idx)};">${escapeHtml(b.member_name[0]?.toUpperCase() || '?')}</span>
+                <strong>${escapeHtml(b.member_name)}</strong>
+              </div>
+              <span class="pill ${cls}">${label}</span>
+            </div>
+            <div class="balance-bar-track">
+              <div class="balance-bar-fill" style="width:${width}%; background:${color};"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      renderDonutChart(g, totalSpent);
+
+      const simpBox = document.getElementById('simplified-list');
+      if (!g.simplified_debts.length) {
+        simpBox.innerHTML = `<p class="muted">All settled up! Nobody owes anything.</p>`;
+      } else {
+        simpBox.innerHTML = g.simplified_debts.map(d => `
+          <div class="row" style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.04);">
+            <span><strong>${escapeHtml(d.from_member_name)}</strong> owes <strong>${escapeHtml(d.to_member_name)}</strong></span>
+            <div class="row" style="gap:8px;">
+              <span class="pill pill-pos">$${d.amount.toFixed(2)}</span>
+              <button class="btn btn-sm btn-violet" onclick="quickSettle(${d.from_member_id}, ${d.to_member_id}, ${d.amount})">Settle</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      renderHistory();
+      observeReveals();
+    }
+
+    function renderDonutChart(g, totalSpent) {
+      const box = document.getElementById('donut-box');
+      if (totalSpent <= 0) {
+        box.innerHTML = `<p class="muted">Add an expense to see who paid what.</p>`;
+        return;
+      }
+      const paidByMember = {};
+      g.members.forEach(m => { paidByMember[m.id] = 0; });
+      g.expenses.forEach(e => { paidByMember[e.paid_by_member_id] = (paidByMember[e.paid_by_member_id] || 0) + e.amount; });
+
+      const r = 46, c = 2 * Math.PI * r;
+      let offset = 0;
+      const segments = [];
+      const legend = [];
+
+      g.members.forEach((m, idx) => {
+        const amt = paidByMember[m.id] || 0;
+        const pct = amt / totalSpent;
+        const len = pct * c;
+        const color = avatarColor(idx);
+        if (len > 0) {
+          segments.push(`<circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${c.toFixed(2)}" stroke-dashoffset="-${offset.toFixed(2)}" stroke-linecap="butt" />`);
+          offset += len;
+        }
+        legend.push(`
+          <div class="row" style="font-size:0.86rem;">
+            <span style="display:flex;align-items:center;gap:8px;">
+              <span class="legend-dot" style="background:${color};"></span>
+              ${escapeHtml(m.name)}
+            </span>
+            <strong>$${amt.toFixed(2)} <span class="muted">(${Math.round(pct * 100)}%)</span></strong>
+          </div>
+        `);
+      });
+
+      box.innerHTML = `
+        <svg width="120" height="120" viewBox="0 0 120 120" style="transform:rotate(-90deg);flex-shrink:0;">
+          <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="14" />
+          ${segments.join('')}
+        </svg>
+        <div class="donut-legend">${legend.join('')}</div>
+      `;
+    }
+
+    function setTxFilter(filter, btn) {
+      txFilter = filter;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (!currentGroup) return;
+      const g = currentGroup;
+      const q = (document.getElementById('tx-search')?.value || '').trim().toLowerCase();
+      const combined = [
+        ...g.expenses.map(e => ({ kind: 'expense', created_at: e.created_at, data: e })),
+        ...g.settlements.map(s => ({ kind: 'settlement', created_at: s.created_at, data: s })),
+      ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+       .filter(item => {
+         if (txFilter !== 'all' && item.kind !== txFilter) return false;
+         if (!q) return true;
+         if (item.kind === 'expense') {
+           return item.data.title.toLowerCase().includes(q) || item.data.paid_by_name.toLowerCase().includes(q);
+         }
+         return item.data.from_member_name.toLowerCase().includes(q) || item.data.to_member_name.toLowerCase().includes(q) || (item.data.note || '').toLowerCase().includes(q);
+       });
+
+      const histBox = document.getElementById('history-list');
+      if (!combined.length) {
+        histBox.innerHTML = `<p class="muted">No matching transactions found.</p>`;
+        return;
+      }
+      histBox.innerHTML = combined.map(item => {
+        if (item.kind === 'expense') {
+          const e = item.data;
+          const splitSummary = e.splits.map(s => `${escapeHtml(s.member_name)}: $${s.amount.toFixed(2)}`).join(' · ');
+          return `
+            <div class="row tx-item">
+              <div class="row" style="gap:12px;">
+                <div class="tx-icon">${categoryIcon(e.title)}</div>
+                <div>
+                  <div style="font-weight:700;">${escapeHtml(e.title)}</div>
+                  <div class="muted">Paid by ${escapeHtml(e.paid_by_name)} · ${e.split_type} split</div>
+                  <div class="muted" style="font-size:0.8rem; margin-top:3px;">${splitSummary}</div>
+                </div>
+              </div>
+              <div class="row" style="gap:8px;">
+                <span class="pill pill-pos">$${e.amount.toFixed(2)}</span>
+                <button class="btn btn-sm" style="padding:5px 9px;" title="Delete expense" onclick="deleteExpense(${e.id})">🗑️</button>
+              </div>
+            </div>
+          `;
+        }
+        const s = item.data;
+        return `
+          <div class="row tx-item" style="border-color:rgba(139,92,246,0.3); background:rgba(139,92,246,0.08);">
+            <div class="row" style="gap:12px;">
+              <div class="tx-icon">🤝</div>
+              <div>
+                <div style="font-weight:700;">Settlement: ${escapeHtml(s.from_member_name)} → ${escapeHtml(s.to_member_name)}</div>
+                <div class="muted">${escapeHtml(s.note || 'Payment recorded')}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:8px;">
+              <span class="pill pill-violet">$${s.amount.toFixed(2)}</span>
+              <button class="btn btn-sm" style="padding:5px 9px;" title="Delete settlement" onclick="deleteSettlement(${s.id})">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    async function createGroup(e) {
+      e.preventDefault();
+      try {
+        const name = document.getElementById('group-name').value.trim();
+        const description = document.getElementById('group-desc').value.trim();
+        const created = await apiFetch('/api/groups', { method: 'POST', body: JSON.stringify({ name, description }) });
+        closeModal('modal-group');
+        e.target.reset();
+        showToast('Group created');
+        currentGroup = created;
+        document.getElementById('groups-view').classList.add('hidden');
+        document.getElementById('detail-view').classList.remove('hidden');
+        renderGroupDetail();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function addMember(e) {
+      e.preventDefault();
+      try {
+        const name = document.getElementById('member-name').value.trim();
+        const email = document.getElementById('member-email').value.trim();
+        await apiFetch(`/api/groups/${currentGroup.id}/members`, { method: 'POST', body: JSON.stringify({ name, email }) });
+        closeModal('modal-member');
+        e.target.reset();
+        showToast('Member added');
+        await openGroup(currentGroup.id);
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    function openExpenseModal() {
+      const members = currentGroup.members;
+      document.getElementById('exp-paid-by').innerHTML = members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+      document.getElementById('equal-split-box').innerHTML = `
+        <label>Shared By</label>
+        <div class="row" style="justify-content:flex-start;">
+          ${members.map(m => `
+            <label class="check-chip">
+              <input type="checkbox" class="equal-part-cb" value="${m.id}" checked onchange="refreshSplitHints()" />
+              <span>${escapeHtml(m.name)}</span>
+            </label>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('custom-split-box').innerHTML = `
+        <label>Custom Share per Member ($)</label>
+        ${members.map(m => `
+          <div class="row">
+            <span>${escapeHtml(m.name)}</span>
+            <input type="number" step="0.01" min="0" value="0" style="width:130px;" class="custom-split-input" data-member-id="${m.id}" oninput="refreshSplitHints()" />
+          </div>
+        `).join('')}
+      `;
+      setSplitType('equal');
+      openModal('modal-expense');
+    }
+
+    function setSplitType(type) {
+      splitType = type;
+      document.getElementById('split-tab-equal').classList.toggle('active', type === 'equal');
+      document.getElementById('split-tab-custom').classList.toggle('active', type === 'custom');
+      document.getElementById('equal-split-box').classList.toggle('hidden', type !== 'equal');
+      document.getElementById('equal-split-hint').classList.toggle('hidden', type !== 'equal');
+      document.getElementById('custom-split-box').classList.toggle('hidden', type !== 'custom');
+      document.getElementById('custom-split-hint').classList.toggle('hidden', type !== 'custom');
+      refreshSplitHints();
+    }
+
+    function refreshSplitHints() {
+      const total = parseFloat(document.getElementById('exp-amount').value || '0');
+      if (splitType === 'equal') {
+        const count = document.querySelectorAll('.equal-part-cb:checked').length;
+        const per = count > 0 ? total / count : 0;
+        document.getElementById('equal-split-hint').textContent = count > 0 ? `$${per.toFixed(2)} / person (${count} selected)` : 'Select at least 1 person';
+      } else {
+        const sum = Array.from(document.querySelectorAll('.custom-split-input')).reduce((acc, el) => acc + parseFloat(el.value || '0'), 0);
+        const diff = total - sum;
+        document.getElementById('custom-split-hint').textContent =
+          `Assigned: $${sum.toFixed(2)} / $${total.toFixed(2)} (${diff >= 0 ? 'Remaining' : 'Over'}: $${Math.abs(diff).toFixed(2)})`;
+      }
+    }
+
+    async function createExpense(e) {
+      e.preventDefault();
+      try {
+        const title = document.getElementById('exp-title').value.trim();
+        const amount = parseFloat(document.getElementById('exp-amount').value);
+        const paid_by_member_id = parseInt(document.getElementById('exp-paid-by').value, 10);
+        const payload = { title, amount, paid_by_member_id, split_type: splitType };
+        if (splitType === 'equal') {
+          payload.participant_member_ids = Array.from(document.querySelectorAll('.equal-part-cb:checked')).map(cb => parseInt(cb.value, 10));
+        } else {
+          payload.custom_splits = Array.from(document.querySelectorAll('.custom-split-input')).map(inp => ({
+            member_id: parseInt(inp.dataset.memberId, 10),
+            amount: parseFloat(inp.value || '0'),
+          }));
+        }
+        await apiFetch(`/api/groups/${currentGroup.id}/expenses`, { method: 'POST', body: JSON.stringify(payload) });
+        closeModal('modal-expense');
+        e.target.reset();
+        showToast('Expense recorded');
+        await openGroup(currentGroup.id);
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    function openSettlementModal(fromId = null, toId = null, amount = '') {
+      const members = currentGroup.members;
+      const opts = members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+      document.getElementById('settle-from').innerHTML = opts;
+      document.getElementById('settle-to').innerHTML = opts;
+      if (fromId) document.getElementById('settle-from').value = fromId;
+      if (toId) document.getElementById('settle-to').value = toId;
+      else if (members.length > 1) document.getElementById('settle-to').value = members[1].id;
+      document.getElementById('settle-amount').value = amount;
+      openModal('modal-settlement');
+    }
+
+    function quickSettle(fromId, toId, amount) {
+      openSettlementModal(fromId, toId, amount.toFixed(2));
+    }
+
+    async function createSettlement(e) {
+      e.preventDefault();
+      try {
+        const from_member_id = parseInt(document.getElementById('settle-from').value, 10);
+        const to_member_id = parseInt(document.getElementById('settle-to').value, 10);
+        const amount = parseFloat(document.getElementById('settle-amount').value);
+        const note = document.getElementById('settle-note').value.trim();
+        await apiFetch(`/api/groups/${currentGroup.id}/settlements`, {
+          method: 'POST',
+          body: JSON.stringify({ from_member_id, to_member_id, amount, note }),
+        });
+        closeModal('modal-settlement');
+        e.target.reset();
+        showToast('Settlement recorded');
+        await openGroup(currentGroup.id);
+        if (currentGroup && currentGroup.simplified_debts.length === 0) {
+          launchConfetti();
+          showToast('All settled up!');
+        }
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function deleteExpense(id) {
+      try {
+        await apiFetch(`/api/groups/${currentGroup.id}/expenses/${id}`, { method: 'DELETE' });
+        showToast('Expense deleted');
+        await openGroup(currentGroup.id);
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function deleteSettlement(id) {
+      try {
+        await apiFetch(`/api/groups/${currentGroup.id}/settlements/${id}`, { method: 'DELETE' });
+        showToast('Settlement deleted');
+        await openGroup(currentGroup.id);
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function copyGroupSummary() {
+      if (!currentGroup) return;
+      const g = currentGroup;
+      const total = g.expenses.reduce((s, e) => s + e.amount, 0);
+      const lines = [
+        `${g.name} — Total Spent: $${total.toFixed(2)}`,
+        '',
+        ...(g.simplified_debts.length
+          ? ['Pending Settlements:', ...g.simplified_debts.map(d => `• ${d.from_member_name} owes ${d.to_member_name}: $${d.amount.toFixed(2)}`)]
+          : ['All settled up! Nobody owes anything.']),
+      ];
+      try {
+        await navigator.clipboard.writeText(lines.join('\n'));
+        showToast('Summary copied to clipboard!');
+      } catch {
+        showToast('Could not access clipboard', true);
+      }
+    }
+
+    function launchConfetti() {
+      const c = document.createElement('canvas');
+      c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:200;';
+      c.width = window.innerWidth;
+      c.height = window.innerHeight;
+      document.body.appendChild(c);
+      const x = c.getContext('2d');
+      const bits = Array.from({ length: 75 }, () => ({
+        x: Math.random() * c.width,
+        y: -10 - Math.random() * 80,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 3 + Math.random() * 5,
+        s: 5 + Math.random() * 6,
+        col: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+        r: Math.random() * Math.PI,
+      }));
+      let frame = 0;
+      (function step() {
+        x.clearRect(0, 0, c.width, c.height);
+        bits.forEach(b => {
+          b.x += b.vx; b.y += b.vy; b.vy += 0.12; b.r += 0.1;
+          x.save(); x.translate(b.x, b.y); x.rotate(b.r);
+          x.fillStyle = b.col; x.fillRect(-b.s / 2, -b.s / 2, b.s, b.s * 0.6);
+          x.restore();
+        });
+        if (++frame < 110) requestAnimationFrame(step);
+        else c.remove();
+      })();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    // Interactive animated constellation + scroll-reactive particle canvas
+    (() => {
+      const canvas = document.getElementById('bg-canvas');
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let scrollVelocity = 0;
+      let lastScrollY = window.scrollY;
+      const mouse = { x: -9999, y: -9999 };
+
+      const colors = ['rgba(16,185,129,', 'rgba(20,184,166,', 'rgba(139,92,246,'];
+      const particles = Array.from({ length: 48 }, (_, i) => ({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.00035,
+        vy: (Math.random() - 0.5) * 0.00035,
+        r: 1.4 + Math.random() * 2.2,
+        c: colors[i % colors.length],
+        phase: Math.random() * Math.PI * 2,
+      }));
+
+      function resize() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+      window.addEventListener('scroll', () => {
+        const dy = window.scrollY - lastScrollY;
+        lastScrollY = window.scrollY;
+        scrollVelocity = Math.max(-18, Math.min(18, scrollVelocity + dy * 0.12));
+      }, { passive: true });
+
+      function tick(t) {
+        ctx.clearRect(0, 0, w, h);
+        scrollVelocity *= 0.92;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy - scrollVelocity * 0.00025;
+          if (p.x < 0) p.x += 1; if (p.x > 1) p.x -= 1;
+          if (p.y < 0) p.y += 1; if (p.y > 1) p.y -= 1;
+
+          const px = p.x * w, py = p.y * h;
+          const pulse = 0.45 + 0.35 * Math.sin(t * 0.0018 + p.phase);
+          const mdx = mouse.x - px, mdy = mouse.y - py, mdist = Math.hypot(mdx, mdy);
+          if (mdist < 160 && mdist > 1) {
+            p.x += (mdx / mdist) * 0.00022;
+            p.y += (mdy / mdist) * 0.00022;
+          }
+
+          ctx.beginPath();
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = `${p.c}${pulse.toFixed(2)})`;
+          ctx.fill();
+
+          for (let j = i + 1; j < particles.length; j++) {
+            const q = particles[j];
+            const qx = q.x * w, qy = q.y * h;
+            const dist = Math.hypot(px - qx, py - qy);
+            if (dist < 135) {
+              const alpha = (1 - dist / 135) * 0.18;
+              ctx.beginPath();
+              ctx.moveTo(px, py);
+              ctx.lineTo(qx, qy);
+              ctx.strokeStyle = `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+
+    // PWA Service Worker & Install Button
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('install-btn').classList.remove('hidden');
+    });
+    async function installApp() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('install-btn').classList.add('hidden');
+    }
+
+    // Boot
+    (async () => {
+      if (token) {
+        try {
+          currentUser = await apiFetch('/api/auth/me');
+          await enterApp();
+          return;
+        } catch {
+          logout();
+        }
+      }
+      observeReveals();
+    })();
+  </script>
+</body>
+</html>
